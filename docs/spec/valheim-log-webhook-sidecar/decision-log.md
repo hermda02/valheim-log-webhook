@@ -41,3 +41,19 @@
 - **Decision:** Track character ZDOID/name pairs from joins. Enrich a socket-close leave event only when exactly one tracked character object was cleaned up after `RPC_Disconnect` within ten seconds and 128 lines. Overlapping disconnect blocks are ambiguous. Persist the resulting Steam-ID/name mapping, deduplicate socket closes until reconnection, and clear transient character identities on server lifecycle changes.
 - **Why:** The deployed server logs Steam IDs on connection/socket closure and character names with ZDOIDs on separate lines. It does not emit a named departure, and the old same-line mapping assumption leaves the map empty.
 - **Rejected:** Treating arbitrary object cleanup as a departure, pairing joins and connections solely by arrival order (unsafe with simultaneous players), changing the game server, and guessing when correlation is ambiguous. Existing persisted mappings and Steam IDs remain fallbacks.
+
+## D-8 — Store the player map on a named Docker volume
+
+- **Decision:** Configure Compose deployments to use `VALHEIM_PLAYER_MAP_PATH=/data/valheim-player-map.json`, with the named volume `valheim-log-webhook-player-data` mounted at `/data`. Preserve the existing map when migrating. The application default remains `/tmp/valheim-player-map.json` outside Compose.
+- **Why:** The previous map lived in the container's writable layer and would be lost on recreation or image upgrades. Mounting the directory also supports the existing atomic temporary-file replacement.
+- **Rejected:** Keeping the map only inside the container, mounting only the JSON file (interferes with atomic replacement), and persisting transient character ZDOIDs across server sessions.
+- **Verification (2026-12-01):** Migrated the existing empty map, recreated only the sidecar, and verified map loading, writable storage, atomic replacement, and access from a separate container. Do not remove the volume or use `docker compose down -v` unless erasing mappings is intended.
+
+## D-9 — Release and deploy maintenance, departure, and persistence fixes as 1.0.0-rc.3
+
+- **Decision:** Advance the existing prerelease from `1.0.0-rc.2` to `1.0.0-rc.3` in `pyproject.toml` and `uv.lock`. Build and publish `registry.dch-data.net/valheim-log-webhook:1.0.0-rc.3`, update the current local `compose.yml` to that tag, and redeploy only the sidecar under its existing Compose project.
+- **Why:** A versioned release makes the maintenance and named-departure fixes deployable without changing the Valheim server, Discord settings, or persistent player-data volume.
+- **Rejected:** Reusing the previous release tag, deploying an unversioned image, prematurely promoting the release candidate to stable, and restarting the Valheim server for a sidecar-only update.
+- **Verification (2026-12-01):** All 65 tests passed against the installed package in the built image. Pushed and pulled the image, confirmed the running image matched it, verified Docker log streaming and a passing server health check, and confirmed webhook settings, the data volume, and the server's original start time were preserved. The map remained empty; future confirmed departures will populate it.
+- **Registry digest:** `sha256:aea573f09535a57191dfb4e357dfe373d5530bae9f52d760f1b91fd3c890a6a0`.
+- **Release commit:** `a39fe7f` — `build(release): bump version to 1.0.0-rc.3`. The deployment-specific `compose.yml` remains untracked.

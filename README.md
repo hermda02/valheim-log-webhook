@@ -2,6 +2,8 @@
 
 Containerized sidecar that follows `valheim-server` logs and sends Discord webhook notifications.
 
+See [CHANGELOG.md](CHANGELOG.md) for release notes and upgrade information.
+
 It is maintenance-aware: normal backup and scheduled restart cycles are silent, and a down alert is only sent after the configured grace period if health checks still fail. Repeated online/offline log messages are deduplicated.
 
 ## Build
