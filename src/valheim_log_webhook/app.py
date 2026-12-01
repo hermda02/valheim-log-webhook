@@ -143,6 +143,9 @@ def _track_player_presence(
 ) -> bool:
     """Track connected players and Steam ID to player-name mappings."""
     map_updated = False
+    if event.event_type in (EventType.SERVER_ONLINE, EventType.SERVER_OFFLINE):
+        connected_players.clear()
+        return False
     if event.steam_id is not None and event.player_name is not None:
         previous_name = known_player_names.get(event.steam_id)
         if previous_name != event.player_name:
@@ -158,6 +161,8 @@ def _track_player_presence(
         return map_updated
     if event.event_type == EventType.PLAYER_LEAVE:
         connected_players.discard(player_key)
+        if event.player_name is not None:
+            connected_players.discard(f"name:{event.player_name}")
 
     return map_updated
 

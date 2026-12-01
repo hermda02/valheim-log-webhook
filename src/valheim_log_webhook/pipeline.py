@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable, Iterator
 from .config import RuntimeConfig
 from .events import NormalizedEvent, ParseMiss
 from .parser import parse_line
+from .presence import CharacterTracker
 
 
 def parse_stream(
@@ -30,8 +31,10 @@ def parse_stream(
     NormalizedEvent
         Parsed event values.
     """
+    characters = CharacterTracker()
     for line in lines:
         result = parse_line(line=line, config=config)
+        result = characters.observe(line, result)
         if isinstance(result, ParseMiss):
             on_parse_miss(result)
             continue

@@ -212,6 +212,71 @@ def test_process_lines_resolves_leave_player_name_from_prior_join(
     ]
 
 
+def test_process_lines_crafts_named_leave_and_persists_mapping(
+    monkeypatch: object,
+    tmp_path: Path,
+) -> None:
+    sent: list[OutboundWebhook] = []
+
+    def fake_send(outbound: OutboundWebhook, **_kwargs: object) -> SendResult:
+        sent.append(outbound)
+        return SendResult(success=True, attempts=1, status_code=204)
+
+    monkeypatch.setattr(app, "send_with_retry", fake_send)
+    map_path = tmp_path / "player-map.json"
+    config = replace(_config(), player_map_file_path=str(map_path))
+    lines = [
+        "Got connection SteamID 76561198002635888",
+        "Got character ZDOID from Flios : 2404774073:1",
+        "RPC_Disconnect",
+        "Destroying abandoned non persistent zdo 2404774073:3374 owner 2404774073",
+        "Destroying abandoned non persistent zdo 2404774073:1 owner 2404774073",
+        "Disposing socket",
+        "Closing socket 76561198002635888",
+        "Closing socket 76561198002635888",
+        "Got connection SteamID 76561198002635888",
+        "Got character ZDOID from Flios : 2770756588:1",
+        "RPC_Disconnect",
+        "Destroying abandoned non persistent zdo 2770756588:1 owner 2770756588",
+        "Closing socket 76561198002635888",
+    ]
+
+    app.process_lines(lines, config, on_parse_miss=lambda _miss: None)
+
+    assert [outbound.payload["content"] for outbound in sent] == [
+        "[JOIN] Flios joined the realm.",
+        "[LEAVE] Flios left the realm.",
+        "[JOIN] Flios joined the realm.",
+        "[LEAVE] Flios left the realm.",
+    ]
+    assert '"76561198002635888": "Flios"' in map_path.read_text()
+
+
+def test_process_lines_allows_rejoin_after_server_restart(
+    monkeypatch: object,
+    tmp_path: Path,
+) -> None:
+    sent: list[OutboundWebhook] = []
+
+    def fake_send(outbound: OutboundWebhook, **_kwargs: object) -> SendResult:
+        sent.append(outbound)
+        return SendResult(success=True, attempts=1, status_code=204)
+
+    monkeypatch.setattr(app, "send_with_retry", fake_send)
+    app.process_lines(
+        [
+            "Got character ZDOID from Flios : 2404774073:1",
+            "Shutting down",
+            "Game server connected",
+            "Got character ZDOID from Flios : 2770756588:1",
+        ],
+        replace(_config(), player_map_file_path=str(tmp_path / "players.json")),
+        on_parse_miss=lambda _miss: None,
+    )
+
+    assert sum(outbound.payload["content"].startswith("[JOIN]") for outbound in sent) == 2
+
+
 def test_process_lines_resolves_leave_name_from_persisted_player_map(
     monkeypatch: object,
     tmp_path: Path,

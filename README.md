@@ -61,6 +61,27 @@ Note: this sidecar uses Docker log streaming from the host daemon, so it needs r
 
 Player-map persistence note: the sidecar initializes `VALHEIM_PLAYER_MAP_PATH` on startup (default `/tmp/valheim-player-map.json`) and writes updates atomically via a short-lived `*.tmp` file.
 
+## Named Character Departures
+
+The sidecar crafts `[LEAVE] Flios left the realm.` from the server's multi-line
+disconnect logs:
+
+```text
+Got character ZDOID from Flios : 2404774073:1
+RPC_Disconnect
+Destroying abandoned non persistent zdo 2404774073:1 owner 2404774073
+Closing socket 76561198002635888
+```
+
+It matches the **exact character object**, not just its owner number, and requires
+socket closure within ten seconds and 128 lines of `RPC_Disconnect`. Cleanup alone
+does not emit a departure. Missing or ambiguous evidence falls back to the
+persisted Steam-ID/name map, then the Steam ID. Repeated socket-close lines are
+suppressed until reconnection. Character-object tracking is session-only and
+resets on server online/offline events; confirmed Steam-ID/name mappings are saved
+to `VALHEIM_PLAYER_MAP_PATH`. Mount that path on persistent storage to retain the
+map across container recreation. Existing logs are not replayed on startup.
+
 ## Backup and Restart Maintenance
 
 - Both offline and online log events are suppressed around `BACKUPS_CRON` (when `BACKUPS=true`) and optional `RESTART_CRON`. These must match the server's schedules; all times use `TZ`. Only daily `minute hour * * *` schedules are supported.
