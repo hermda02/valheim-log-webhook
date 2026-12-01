@@ -35,7 +35,7 @@ services:
       LOG_RECONNECT_DELAY_SECONDS: "5"
       WEBHOOK_TIMEOUT_SECONDS: "5"
       WEBHOOK_RETRY_DELAY_SECONDS: "1"
-      VALHEIM_PLAYER_MAP_PATH: /tmp/valheim-player-map.json
+      VALHEIM_PLAYER_MAP_PATH: /data/valheim-player-map.json
       DISCORD_WEBHOOK_DEBUG: ${DISCORD_WEBHOOK_DEBUG}
       DISCORD_WEBHOOK_LOG: ${DISCORD_WEBHOOK_LOG}
       DISCORD_WEBHOOK_PLAYERS: ${DISCORD_WEBHOOK_PLAYERS}
@@ -48,6 +48,11 @@ services:
       # VALHEIM_LOG_FILTER_DEATH: "got status effect Dead"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - player-data:/data
+
+volumes:
+  player-data:
+    name: valheim-log-webhook-player-data
 ```
 
 ## Run
@@ -59,7 +64,19 @@ docker compose logs -f valheim-log-webhook
 
 Note: this sidecar uses Docker log streaming from the host daemon, so it needs read access to `/var/run/docker.sock` and a Docker CLI in the sidecar image.
 
-Player-map persistence note: the sidecar initializes `VALHEIM_PLAYER_MAP_PATH` on startup (default `/tmp/valheim-player-map.json`) and writes updates atomically via a short-lived `*.tmp` file.
+### Player-map persistence
+
+Both Compose files store `/data/valheim-player-map.json` on the named Docker
+volume `valheim-log-webhook-player-data`, so learned names survive sidecar
+recreation and image upgrades. The sidecar loads the map on startup and writes
+updates atomically via a short-lived `*.tmp` file. Mount the directory, not just
+the JSON file, so atomic replacement works.
+
+The application default without Compose remains `/tmp/valheim-player-map.json`.
+When migrating an existing installation, copy its map into the volume before
+recreating the sidecar. Do not remove the volume or run `docker compose down -v`
+unless you intend to erase the saved mappings. Transient character/session state
+is not persisted.
 
 ## Named Character Departures
 
