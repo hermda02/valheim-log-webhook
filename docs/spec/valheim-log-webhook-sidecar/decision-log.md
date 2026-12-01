@@ -29,3 +29,9 @@
 - **Decision:** The persisted player map file path is configurable via `VALHEIM_PLAYER_MAP_PATH`, defaulting to `/tmp/valheim-player-map.json`.
 - **Why:** Operators can keep the default for simple setups or point to a mounted persistent path for restart-safe behavior across container recreation.
 - **Rejected:** Hardcoding one path with no override (less portable across deployments).
+
+## D-6 — Keep planned backups and daily restarts silent
+
+- **Decision:** Suppress both online and offline notifications during daily maintenance windows configured by `BACKUPS_CRON` and optional `RESTART_CRON`, interpreted in `TZ`. Apply the existing backup grace/suppression settings to both schedules. Deduplicate lifecycle notifications across the log follower and health-check monitor; a failed post-maintenance check can still announce an outage, followed by recovery.
+- **Why:** The deployed server backs up at 04:05 Europe/Oslo but separately restarts when idle at 05:10. The restart emits two shutdown lines and one connection line; backup-only offline suppression cannot silence this routine cycle.
+- **Rejected:** Extending the backup window across the entire hour between these jobs (hides unrelated outages), changing the server's runtime schedule, and notifying on every matching shutdown line.

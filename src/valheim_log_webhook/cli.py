@@ -60,7 +60,7 @@ def _log_parse_miss(miss: ParseMiss) -> None:
 def _start_backup_monitor(
     config: RuntimeConfig, backup_coordinator: BackupCoordinator
 ) -> None:
-    """Start a daemon thread for scheduled post-backup health checks.
+    """Start a daemon thread for scheduled post-maintenance health checks.
 
     Parameters
     ----------

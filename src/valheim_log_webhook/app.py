@@ -41,6 +41,8 @@ def process_lines(
     known_player_names = _load_player_name_map(config.player_map_file_path)
     _initialize_player_name_map_file(config.player_map_file_path, known_player_names)
     connected_players: set[str] = set()
+    if backup_coordinator is None:
+        backup_coordinator = BackupCoordinator(config)
 
     for event in parse_stream(lines, config, on_parse_miss=on_parse_miss):
         event = _enrich_player_name(event, known_player_names)
@@ -57,15 +59,18 @@ def process_lines(
         if map_updated:
             _persist_player_name_map(config.player_map_file_path, known_player_names)
 
-        if _should_suppress_offline(event, backup_coordinator):
-            LOGGER.info("suppressed_offline_event reason=backup_window")
+        if backup_coordinator.should_suppress_event(event.event_type):
+            LOGGER.info(
+                "suppressed_lifecycle_event event_type=%s reason=maintenance_or_duplicate",
+                event.event_type,
+            )
             continue
 
         _deliver_event(event, config)
 
 
 def send_scheduled_offline_alert(config: RuntimeConfig) -> None:
-    """Emit an offline alert from post-backup health-check failure.
+    """Emit an offline alert from a post-maintenance health-check failure.
 
     Parameters
     ----------
@@ -79,18 +84,6 @@ def send_scheduled_offline_alert(config: RuntimeConfig) -> None:
         ),
         config,
     )
-
-
-def _should_suppress_offline(
-    event: NormalizedEvent,
-    backup_coordinator: BackupCoordinator | None,
-) -> bool:
-    """Return whether an offline event should be suppressed."""
-    if backup_coordinator is None:
-        return False
-    if event.event_type != EventType.SERVER_OFFLINE:
-        return False
-    return backup_coordinator.suppression_active()
 
 
 def _deliver_event(event: NormalizedEvent, config: RuntimeConfig) -> None:

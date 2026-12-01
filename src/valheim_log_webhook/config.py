@@ -46,12 +46,14 @@ class RuntimeConfig:
         Whether backup-aware suppression and post-backup health checks are enabled.
     backups_cron : str | None
         Backup cron expression, expected as five fields.
+    restart_cron : str | None
+        Optional daily restart cron expression in the same timezone.
     backup_grace_minutes : int
-        Minutes after backup start before a down message is allowed.
+        Minutes after maintenance starts before checking for a down server.
     backup_suppress_before_minutes : int
-        Minutes before backup start where down messages are suppressed.
+        Minutes before maintenance where lifecycle messages are suppressed.
     backup_suppress_after_minutes : int
-        Minutes after backup start where down messages are suppressed.
+        Minutes after maintenance where lifecycle messages are suppressed.
     backup_healthcheck_interval_seconds : int
         Poll interval for scheduled post-backup health checks.
     healthcheck_udp_port : int
@@ -75,6 +77,7 @@ class RuntimeConfig:
     timezone_name: str = "UTC"
     backups_enabled: bool = False
     backups_cron: str | None = None
+    restart_cron: str | None = None
     backup_grace_minutes: int = 25
     backup_suppress_before_minutes: int = 5
     backup_suppress_after_minutes: int = 25
@@ -120,6 +123,7 @@ class RuntimeConfig:
             timezone_name=os.getenv("TZ", "UTC"),
             backups_enabled=_parse_bool(os.getenv("BACKUPS", "false")),
             backups_cron=os.getenv("BACKUPS_CRON"),
+            restart_cron=os.getenv("RESTART_CRON"),
             backup_grace_minutes=int(os.getenv("BACKUP_GRACE_MINUTES", "25")),
             backup_suppress_before_minutes=int(
                 os.getenv("BACKUP_SUPPRESS_BEFORE_MINUTES", "5")

@@ -7,6 +7,7 @@ services:
       TZ: Europe/Oslo
       BACKUPS: "true"
       BACKUPS_CRON: "5 4 * * *"
+      RESTART_CRON: "10 5 * * *"
       BACKUP_GRACE_MINUTES: "25"
       BACKUP_SUPPRESS_BEFORE_MINUTES: "5"
       BACKUP_SUPPRESS_AFTER_MINUTES: "25"

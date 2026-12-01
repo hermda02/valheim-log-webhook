@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from dataclasses import replace
 from pathlib import Path
 
 from valheim_log_webhook import app
@@ -55,7 +56,7 @@ def test_process_lines_sends_webhooks_for_matching_events(monkeypatch: object) -
     assert [miss.reason for miss in misses] == ["no_pattern_match"]
 
 
-def test_process_lines_suppresses_offline_during_backup_window(
+def test_process_lines_suppresses_lifecycle_events_during_backup_window(
     monkeypatch: object,
 ) -> None:
     sent: list[OutboundWebhook] = []
@@ -82,7 +83,7 @@ def test_process_lines_suppresses_offline_during_backup_window(
         now_fn=lambda: datetime(2026, 1, 1, 3, 10, tzinfo=UTC),
     )
 
-    lines = ["Shutting down"]
+    lines = ["Shutting down", "Shutting down", "Game server connected"]
     app.process_lines(
         lines,
         config,
@@ -91,6 +92,75 @@ def test_process_lines_suppresses_offline_during_backup_window(
     )
 
     assert sent == []
+
+
+def test_process_lines_silences_actual_daily_restart_sequence(
+    monkeypatch: object,
+) -> None:
+    sent: list[OutboundWebhook] = []
+
+    def fake_send(outbound: OutboundWebhook, **_kwargs: object) -> SendResult:
+        sent.append(outbound)
+        return SendResult(success=True, attempts=1, status_code=204)
+
+    monkeypatch.setattr(app, "send_with_retry", fake_send)
+    config = replace(
+        _config(),
+        backups_enabled=True,
+        backups_cron="5 4 * * *",
+        restart_cron="10 5 * * *",
+        timezone_name="Europe/Oslo",
+    )
+    coordinator = BackupCoordinator(
+        config, now_fn=lambda: datetime(2026, 1, 1, 4, 10, tzinfo=UTC)
+    )
+
+    app.process_lines(
+        [
+            "supervisord: valheim-server INFO - Shutting down Valheim server with PID 214179",
+            "supervisord: valheim-server 12/01/2026 05:10:03: Shutting down",
+            "supervisord: valheim-server 12/01/2026 05:10:40: Game server connected",
+            "Got character ZDOID from Astrid : owner 76561198000000001",
+        ],
+        config,
+        on_parse_miss=lambda _miss: None,
+        backup_coordinator=coordinator,
+    )
+
+    assert [outbound.payload["content"] for outbound in sent] == [
+        "[JOIN] Astrid joined the realm.",
+    ]
+
+
+def test_process_lines_deduplicates_lifecycle_events_outside_maintenance(
+    monkeypatch: object,
+) -> None:
+    sent: list[OutboundWebhook] = []
+
+    def fake_send(outbound: OutboundWebhook, **_kwargs: object) -> SendResult:
+        sent.append(outbound)
+        return SendResult(success=True, attempts=1, status_code=204)
+
+    monkeypatch.setattr(app, "send_with_retry", fake_send)
+
+    app.process_lines(
+        [
+            "Shutting down Valheim server with PID 214179",
+            "Shutting down",
+            "Game server connected",
+            "Game server connected",
+            "Shutting down",
+            "Shutting down",
+        ],
+        _config(),
+        on_parse_miss=lambda _miss: None,
+    )
+
+    assert [outbound.payload["content"] for outbound in sent] == [
+        "[OFFLINE] Valheim server went offline.",
+        "[ONLINE] Valheim server is online.",
+        "[OFFLINE] Valheim server went offline.",
+    ]
 
 
 def test_process_lines_suppresses_duplicate_join_and_sends_death_event(
